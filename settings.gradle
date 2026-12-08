@@ -29,7 +29,7 @@ dependencyResolutionManagement {
     versionCatalogs.register('libs') {
         // Plugins
         plugin 'licenser',      'net.minecraftforge.licenser'    version '1.2.0'
-        plugin 'gradleutils',   'net.minecraftforge.gradleutils' version '3.4.7'
+        plugin 'gradleutils',   'net.minecraftforge.gradleutils' version '3.4.12'
         plugin 'shadow',        'com.gradleup.shadow'            version '9.2.2'
 
         // Git

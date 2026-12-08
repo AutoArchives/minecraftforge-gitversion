@@ -109,6 +109,27 @@ public sealed interface GitVersion extends Supplier<String>, AutoCloseable permi
     @Override
     String get();
 
+    /**
+     * Calculates the "last major" tag for a given tag: the first octet of the numerical version followed by
+     * {@code .0}. For example, {@code fmlloader-1.1} becomes {@code fmlloader-1.0} and {@code 66.3} becomes
+     * {@code 66.0}.
+     * <p>
+     * This is useful as a {@linkplain #generateChangelog(String, String, boolean) changelog} start point, anchoring
+     * the changelog to the first version of the current major series.
+     *
+     * @param tag The full tag (including any tag prefix)
+     * @return The last major tag, or the input if it is null or empty
+     */
+    static String lastMajor(@Nullable String tag) {
+        if (tag == null || tag.isEmpty()) return tag;
+        var dash = tag.lastIndexOf('-');
+        var prefix = dash < 0 ? "" : tag.substring(0, dash + 1);
+        var version = dash < 0 ? tag : tag.substring(dash + 1);
+        var dot = version.indexOf('.');
+        var major = dot < 0 ? version : version.substring(0, dot);
+        return prefix + major + ".0";
+    }
+
 
     /* CHANGELOG */
 
@@ -141,6 +162,18 @@ public sealed interface GitVersion extends Supplier<String>, AutoCloseable permi
      * @see Info
      */
     Info getInfo() throws GitVersionException;
+
+    /**
+     * Checks the working tree for uncommitted changes (staged, unstaged, or untracked) that would
+     * affect this version if they were committed.
+     * <p>
+     * A change counts when its path (relative to the {@linkplain #getRoot() root}) is under any of the
+     * {@linkplain #getIncludes() include} paths — or anywhere, if no include paths are declared — and is
+     * not under any of the {@linkplain #getExcludes() exclude} paths.
+     *
+     * @return {@code true} if there are uncommitted changes that would affect the version
+     */
+    boolean hasUncommittedChanges();
 
     /**
      * Gets the URL of the Git repository. This is used to generate the changelog, and is exposed here to allow access
@@ -302,5 +335,7 @@ public sealed interface GitVersion extends Supplier<String>, AutoCloseable permi
         @Nullable String tagPrefix();
         List<String> filters();
         List<String> subprojectPaths();
+
+        @Nullable Boolean hasUncommittedChanges();
     }
 }

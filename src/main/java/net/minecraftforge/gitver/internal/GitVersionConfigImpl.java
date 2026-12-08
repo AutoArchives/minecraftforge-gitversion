@@ -55,13 +55,20 @@ public record GitVersionConfigImpl(
         if (keys.contains(""))
             throw new IllegalArgumentException("Config file cannot have a table with an empty string ([\"\"]), use [root] instead.");
 
+        // The shared include/exclude declared in [root] apply to every non-root project so the shared build
+        // inputs do not have to be repeated in each section. A project's own include/exclude are additive on
+        // top of the shared lists; the root itself keeps "count everything except exclude" (empty include).
+        var root = toml.getTableOrEmpty("root");
+        var sharedInclude = ProjectImpl.getStringArray(root, "shared-include");
+        var sharedExclude = ProjectImpl.getStringArray(root, "shared-exclude");
+
         var projects = new HashMap<String, GitVersionConfig.Project>(keys.size() + 1);
         projects.put("", ProjectImpl.parse(toml));
         for (var key : keys) {
             if ("root".equals(key) || !toml.isTable(key)) continue;
 
             //noinspection DataFlowIssue - checked by TomlTable#isTable
-            var project = ProjectImpl.parse(key, toml.getTable(key));
+            var project = ProjectImpl.parse(key, toml.getTable(key), sharedInclude, sharedExclude);
             projects.put(project.getPath(), project);
         }
 
@@ -74,9 +81,10 @@ public record GitVersionConfigImpl(
         @Override String[] getIncludePaths,
         @Override String[] getExcludePaths,
         @Override String getTagPrefix,
-        @Override String[] getFilters
+        @Override String[] getFilters,
+        @Override boolean isCountingSubprojects
     ) implements GitVersionConfigInternal.Project {
-        private static final ProjectImpl DEFAULT_ROOT = new ProjectImpl("", new String[0], new String[0], new String[0], "", new String[0]);
+        private static final ProjectImpl DEFAULT_ROOT = new ProjectImpl("", new String[0], new String[0], new String[0], "", new String[0], true);
         private static final List<GitVersionConfig.Project> DEFAULT_ROOT_LIST = List.of(DEFAULT_ROOT);
 
         private static String getString(TomlTable table, String key) {
@@ -87,8 +95,26 @@ public record GitVersionConfigImpl(
             return Objects.requireNonNullElseGet(table.getString(key), orElse);
         }
 
+        private static boolean getBoolean(TomlTable table, String key) {
+            return Boolean.TRUE.equals(table.getBoolean(key));
+        }
+
+        private static boolean getBoolean(TomlTable table, String key, boolean orElse) {
+            var value = table.getBoolean(key);
+            return value != null ? value : orElse;
+        }
+
         private static String[] getStringArray(TomlTable table, String key) {
             return table.getArrayOrEmpty(key).toList().stream().map(String.class::cast).filter(Predicate.not(String::isBlank)).toArray(String[]::new);
+        }
+
+        private static String[] concat(String[] a, String[] b) {
+            if (a.length == 0) return b;
+            if (b.length == 0) return a;
+            var result = new String[a.length + b.length];
+            System.arraycopy(a, 0, result, 0, a.length);
+            System.arraycopy(b, 0, result, a.length, b.length);
+            return result;
         }
 
         private static GitVersionConfig.Project parse(TomlParseResult toml) {
@@ -100,17 +126,22 @@ public record GitVersionConfigImpl(
             var excludePaths = getStringArray(root, "exclude");
             var tagPrefix = getString(root, "tag");
             var filters = getStringArray(root, "filters");
-            return new ProjectImpl("", allowedBranches, includePaths, excludePaths, tagPrefix, filters);
+            // The root does not count its subprojects by default (they each carry their own version).
+            // An "aggregator" root (e.g. the Forge installer) opts in with count_subprojects = true.
+            var countingSubprojects = getBoolean(root, "count_subprojects");
+            return new ProjectImpl("", allowedBranches, includePaths, excludePaths, tagPrefix, filters, countingSubprojects);
         }
 
-        private static GitVersionConfig.Project parse(String key, TomlTable table) {
+        private static GitVersionConfig.Project parse(String key, TomlTable table, String[] sharedInclude, String[] sharedExclude) {
             var project = Objects.requireNonNullElse(table.getString("path"), key);
             var allowedBranches = getStringArray(table, "branches");
-            var includePaths = getStringArray(table, "include");
-            var excludePaths = getStringArray(table, "exclude");
+            // A project's own include/exclude are additive on top of the shared lists from [root].
+            var includePaths = concat(sharedInclude, getStringArray(table, "include"));
+            var excludePaths = concat(sharedExclude, getStringArray(table, "exclude"));
             var tagPrefix = getString(table, "tag", () -> project.replace("/", "-"));
             var filters = getStringArray(table, "filters");
-            return new ProjectImpl(project, allowedBranches, includePaths, excludePaths, tagPrefix, filters);
+            var countingSubprojects = getBoolean(table, "count_subprojects");
+            return new ProjectImpl(project, allowedBranches, includePaths, excludePaths, tagPrefix, filters, countingSubprojects);
         }
 
         @Override

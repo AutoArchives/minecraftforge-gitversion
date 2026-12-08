@@ -97,7 +97,10 @@ public final class GitVersionImpl implements GitVersionInternal {
         this.allIncludingPaths = allIncludingPaths;
 
         var allExcludingPaths = new HashSet<>(excludesPaths);
-        allExcludingPaths.addAll(this.subprojectPaths);
+        // A project that counts its sub-projects (a snapshot/bundle, e.g. the Forge root) keeps them in scope.
+        // Everyone else auto-excludes them, since they carry their own version.
+        if (!projectConfig.isCountingSubprojects())
+            allExcludingPaths.addAll(this.subprojectPaths);
         this.allExcludingPaths = allExcludingPaths;
     }
 
@@ -406,6 +409,44 @@ public final class GitVersionImpl implements GitVersionInternal {
     }
 
 
+    /* WORKING TREE */
+
+    @Override
+    public boolean hasUncommittedChanges() {
+        this.open();
+        if (this.git == null) return false;
+
+        try {
+            var status = this.git.status().call();
+            var changes = new HashSet<String>(status.getUncommittedChanges());
+            changes.addAll(status.getUntracked());
+            for (var path : changes)
+                if (this.pathAffectsVersion(path))
+                    return true;
+        } catch (Exception e) {
+            // Unreadable repository or working tree: treat as "no changes"
+        }
+        return false;
+    }
+
+    /**
+     * Whether a root-relative, slash-separated path is inside the versioned scope of this GitVersion:
+     * under one of the {@linkplain #allIncludingPaths include} paths (any path, if none are declared)
+     * and under none of the {@linkplain #allExcludingPaths exclude} paths. Excludes win.
+     */
+    private boolean pathAffectsVersion(String path) {
+        for (var exclude : this.allExcludingPaths)
+            if (path.equals(exclude) || path.startsWith(exclude + "/"))
+                return false;
+        if (this.allIncludingPaths.isEmpty())
+            return true;
+        for (var include : this.allIncludingPaths)
+            if (path.equals(include) || path.startsWith(include + "/"))
+                return true;
+        return false;
+    }
+
+
     /* REPOSITORY */
 
     /** Opens the Git repository. */
@@ -456,6 +497,11 @@ public final class GitVersionImpl implements GitVersionInternal {
         @Override
         public @Nullable String getUrl() {
             return null;
+        }
+
+        @Override
+        public boolean hasUncommittedChanges() {
+            return false;
         }
 
         @Override

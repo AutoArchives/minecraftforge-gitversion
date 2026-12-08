@@ -197,7 +197,8 @@ public non-sealed interface GitVersionInternal extends GitVersion {
         List<String> excludePaths,
         @Nullable String tagPrefix,
         List<String> filters,
-        List<String> subprojectPaths
+        List<String> subprojectPaths,
+        @Nullable Boolean hasUncommittedChanges
     ) implements GitVersion.Output {
         public Output(
             GitVersion.Info info,
@@ -211,7 +212,8 @@ public non-sealed interface GitVersionInternal extends GitVersion {
             @Nullable Collection<String> excludePaths,
             @Nullable String tagPrefix,
             @Nullable Collection<String> filters,
-            @Nullable Collection<String> subprojectPaths
+            @Nullable Collection<String> subprojectPaths,
+            @Nullable Boolean hasUncommittedChanges
         ) {
             this(
                 info,
@@ -225,7 +227,8 @@ public non-sealed interface GitVersionInternal extends GitVersion {
                 excludePaths != null ? List.copyOf(excludePaths) : List.of(),
                 tagPrefix,
                 filters != null ? List.copyOf(filters) : List.of(),
-                subprojectPaths != null ? List.copyOf(subprojectPaths) : List.of()
+                subprojectPaths != null ? List.copyOf(subprojectPaths) : List.of(),
+                hasUncommittedChanges
             );
         }
 
@@ -242,7 +245,8 @@ public non-sealed interface GitVersionInternal extends GitVersion {
                 Util.tryOrNull(gitVersion::getExcludesPaths),
                 Util.tryOrNull(gitVersion::getTagPrefix),
                 Util.tryOrNull(gitVersion::getFilters),
-                Util.tryOrNull(gitVersion::getSubprojectPaths)
+                Util.tryOrNull(gitVersion::getSubprojectPaths),
+                Util.tryOrNull(gitVersion::hasUncommittedChanges)
             );
         }
     }

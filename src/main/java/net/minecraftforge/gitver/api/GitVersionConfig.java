@@ -69,5 +69,19 @@ public sealed interface GitVersionConfig permits GitVersionConfigInternal {
         String getTagPrefix();
 
         String[] getFilters();
+
+        /**
+         * Whether this project's version should also count commits that touch its
+         * {@linkplain GitVersionConfig#getProject(String) sub-projects}.
+         * <p>
+         * By default a project does <em>not</em> count its sub-projects, since they each carry their own version.
+         * Set this to {@code true} when the project is a bundle or snapshot project (such as the Forge root,
+         * whose installer re-bundles the published sub-projects) and should bump whenever any of them change.
+         * The explicit {@linkplain #getExcludePaths() exclude} list is always honored, so specific sub-projects
+         * can still be kept out of the count.
+         *
+         * @return Whether sub-project changes are counted in this project's version
+         */
+        default boolean isCountingSubprojects() { return false; }
     }
 }
