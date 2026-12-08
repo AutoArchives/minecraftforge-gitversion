@@ -33,6 +33,11 @@ non-sealed interface GitVersionExtensionInternal extends GitVersionExtension, Gi
     }
 
     @Override
+    default boolean hasUncommittedChanges() {
+        return this.getInstance().hasUncommittedChanges();
+    }
+
+    @Override
     default Provider<GitVersion.Info> getInfo() {
         return this.getInstance().getInfo();
     }
