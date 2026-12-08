@@ -5,15 +5,15 @@
 package net.minecraftforge.gitversion.gradle;
 
 import net.minecraftforge.gradleutils.GenerateActionsWorkflow;
-import org.codehaus.groovy.runtime.InvokerHelper;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.file.Directory;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.plugins.ExtensionAware;
-import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.TaskProvider;
 
 import javax.inject.Inject;
+import java.util.ArrayList;
 
 abstract class GitVersionExtensionImpl implements GitVersionExtensionInternal {
     private final GitVersionImpl instance;
@@ -55,6 +55,32 @@ abstract class GitVersionExtensionImpl implements GitVersionExtensionInternal {
     @Override
     public GitVersion of(Directory directory) {
         return getObjects().newInstance(GitVersionImpl.class, this.plugin, directory);
+    }
+
+
+    /* TASKS */
+
+    @Override
+    public TaskProvider<PrintProjectVersions> printProjectVersions() {
+        var project = this.getGradleProject();
+        var root = project.getRootProject();
+
+        var rows = new ArrayList<PrintProjectVersions.Row>();
+        for (var p : root.getAllprojects()) {
+            var isRoot = (p == root);
+            rows.add(new PrintProjectVersions.Row(
+                isRoot ? "root" : p.getPath(),
+                isRoot,
+                p.provider(() -> String.valueOf(p.getVersion())),
+                this.of(p)));
+        }
+
+        return project.getTasks().register("printProjectVersions", PrintProjectVersions.class, task -> {
+            task.setDescription("Prints the git-computed version for the root project and every subproject. Use -PpvHelp for usage and a worked example. gitversion = <tag>.<offset>; offset 0 = the repo sits exactly on that project tag.");
+            task.setGroup("git");
+            task.configure(rows, project.hasProperty("pvHelp"),
+                root.provider(() -> String.valueOf(root.getVersion())));
+        });
     }
 
     /* IMPL DELEGATION */

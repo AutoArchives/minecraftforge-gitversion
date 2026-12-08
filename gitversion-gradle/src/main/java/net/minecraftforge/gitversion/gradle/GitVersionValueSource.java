@@ -9,6 +9,7 @@ import org.gradle.api.Action;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ValueSource;
 import org.gradle.api.provider.ValueSourceParameters;
 import org.gradle.process.ExecOperations;
@@ -31,8 +32,11 @@ abstract class GitVersionValueSource implements ValueSource<GitVersionValueResul
     public GitVersionValueSource() {
     }
 
-    static GitVersionExtensionInternal.Output of(GitVersionProblems problems, GitVersionPlugin plugin, Directory projectDirectory) {
-        var result = plugin.getProviders().of(GitVersionValueSource.class, spec -> {
+    static Provider<GitVersionExtensionInternal.Output> of(GitVersionProblems problems, GitVersionPlugin plugin, Directory projectDirectory) {
+        // Return a lazy Provider so the CLI (and the tool classpath resolution it depends on)
+        // is deferred until the version is actually read. This lets the project wire up its
+        // repositories (e.g. mavenLocal) before the detached tool classpath is resolved.
+        return plugin.getProviders().of(GitVersionValueSource.class, spec -> {
             spec.parameters(parameters -> {
                 parameters.getClasspath().from(plugin.getTool(GitVersionTools.GITVERSION).getClasspath());
                 // NOTE: We are NOT manually setting the java launcher this time
@@ -41,12 +45,11 @@ abstract class GitVersionValueSource implements ValueSource<GitVersionValueResul
 
                 parameters.getProjectPath().set(projectDirectory);
             });
-        }).get();
-
-        if (result.execFailure() != null)
-            problems.reportGitVersionFailure(result.errorOutput(), result.execFailure());
-
-        return result.output();
+        }).map(result -> {
+            if (result.execFailure() != null)
+                problems.reportGitVersionFailure(result.errorOutput(), result.execFailure());
+            return result.output();
+        });
     }
 
     @Override

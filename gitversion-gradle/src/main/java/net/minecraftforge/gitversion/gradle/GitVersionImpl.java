@@ -11,7 +11,6 @@ import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
 import org.jetbrains.annotations.Unmodifiable;
-
 import javax.inject.Inject;
 import java.io.File;
 import java.util.List;
@@ -31,6 +30,15 @@ abstract class GitVersionImpl implements GitVersionInternal {
         this.info = Util.finalizeProperty(getObjects().property(GitVersionExtension.Info.class)
             .value(this.gitversion.map(Output::info)));
     }
+
+    /* OUTPUT */
+
+    @Override
+    public boolean hasUncommittedChanges() {
+        var output = this.gitversion.getOrElse(null);
+        return output != null && Boolean.TRUE.equals(output.hasUncommittedChanges());
+    }
+
 
     /* VERSIONING */
 
@@ -62,6 +70,16 @@ abstract class GitVersionImpl implements GitVersionInternal {
     @Override
     public @Unmodifiable Provider<List<String>> getFilters() {
         return this.gitversion.map(Output::filters);
+    }
+
+    @Override
+    public @Unmodifiable Provider<List<String>> getIncludePaths() {
+        return this.gitversion.map(Output::includePaths).map(list -> list == null ? List.of() : list);
+    }
+
+    @Override
+    public @Unmodifiable Provider<List<String>> getExcludePaths() {
+        return this.gitversion.map(Output::excludePaths).map(list -> list == null ? List.of() : list);
     }
 
 

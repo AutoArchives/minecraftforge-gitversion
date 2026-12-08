@@ -9,12 +9,5 @@ import org.jetbrains.annotations.ApiStatus;
 
 @ApiStatus.Internal
 public final class GitVersionTools {
-    private static final String FORGE_MAVEN = "https://maven.minecraftforge.net/";
-
-    // Git Version
-    private static final String GITVERSION_NAME = "gitversion";
-    private static final String GITVERSION_VERSION = "0.9.2";
-    private static final String GITVERSION_ARTIFACT = "net.minecraftforge:gitversion:" + GITVERSION_VERSION + ":fatjar";
-    private static final int GITVERSION_JAVA = 17;
-    public static final Tool GITVERSION = Tool.ofForge(GITVERSION_NAME, GITVERSION_ARTIFACT, GITVERSION_JAVA);
+    public static final Tool GITVERSION = Tool.ofForge("gitversion", "net.minecraftforge:gitversion:0.9.3:fatjar", 17);
 }

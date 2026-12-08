@@ -18,6 +18,7 @@ non-sealed interface GitVersionInternal extends GitVersion, HasPublicType {
     }
 
 
+
     /* INFO */
 
     record Info(
@@ -56,9 +57,13 @@ non-sealed interface GitVersionInternal extends GitVersion, HasPublicType {
         @Nullable String rootPath,
         @Nullable String projectPath,
 
+        @Nullable List<String> includePaths,
+        @Nullable List<String> excludePaths,
         @Nullable String tagPrefix,
         List<String> filters,
-        List<String> subprojectPaths
+        List<String> subprojectPaths,
+
+        @Nullable Boolean hasUncommittedChanges
     ) implements Serializable {
         static final Output EMPTY = new Output(
             Info.EMPTY,
@@ -66,8 +71,11 @@ non-sealed interface GitVersionInternal extends GitVersion, HasPublicType {
             null,
             null,
             null,
+            List.of(),
+            List.of(),
             null,
             List.of(),
-            List.of());
+            List.of(),
+            null);
     }
 }

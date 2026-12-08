@@ -11,6 +11,7 @@ import org.gradle.api.provider.Provider;
 import org.gradle.api.reflect.HasPublicType;
 import org.gradle.api.reflect.TypeOf;
 import org.jetbrains.annotations.Unmodifiable;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.util.List;
@@ -49,6 +50,16 @@ non-sealed interface GitVersionExtensionInternal extends GitVersionExtension, Gi
     @Override
     default @Unmodifiable Provider<List<String>> getFilters() {
         return this.getInstance().getFilters();
+    }
+
+    @Override
+    default @Unmodifiable Provider<List<String>> getIncludePaths() {
+        return this.getInstance().getIncludePaths();
+    }
+
+    @Override
+    default @Unmodifiable Provider<List<String>> getExcludePaths() {
+        return this.getInstance().getExcludePaths();
     }
 
     @Override
