@@ -48,6 +48,9 @@ dependencyResolutionManagement {
         // Static Analysis
         library 'annotations-jspecify',  'org.jspecify',  'jspecify'    version '1.0.1'
         library 'annotations-jetbrains', 'org.jetbrains', 'annotations' version '26.1.0'
+
+        // Testing
+        library 'junit', 'org.junit.jupiter', 'junit-jupiter' version '5.11.4'
     }
     //@formatter:on
 }

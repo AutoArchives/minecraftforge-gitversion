@@ -6,6 +6,7 @@ package net.minecraftforge.gitver.internal;
 
 import net.minecraftforge.gitver.api.GitVersionException;
 
+@SuppressWarnings("serial")
 public non-sealed class GitVersionExceptionInternal extends GitVersionException {
     GitVersionExceptionInternal(String message) {
         super(message);

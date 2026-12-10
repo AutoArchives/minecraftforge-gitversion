@@ -4,6 +4,7 @@
 /**/.settings/
 /**/bin/
 /**/test/
+!/src/test/
 /**/build/
 /repo/
 /cache/

@@ -61,6 +61,8 @@ public record GitVersionConfigImpl(
         var root = toml.getTableOrEmpty("root");
         var sharedInclude = ProjectImpl.getStringArray(root, "shared-include");
         var sharedExclude = ProjectImpl.getStringArray(root, "shared-exclude");
+        var sharedTag = ProjectImpl.getBoolean(root, "shared-tag");
+        var rootTagPrefix = ProjectImpl.getString(root, "tag");
 
         var projects = new HashMap<String, GitVersionConfig.Project>(keys.size() + 1);
         projects.put("", ProjectImpl.parse(toml));
@@ -68,7 +70,7 @@ public record GitVersionConfigImpl(
             if ("root".equals(key) || !toml.isTable(key)) continue;
 
             //noinspection DataFlowIssue - checked by TomlTable#isTable
-            var project = ProjectImpl.parse(key, toml.getTable(key), sharedInclude, sharedExclude);
+            var project = ProjectImpl.parse(key, toml.getTable(key), sharedInclude, sharedExclude, sharedTag, rootTagPrefix);
             projects.put(project.getPath(), project);
         }
 
@@ -132,13 +134,19 @@ public record GitVersionConfigImpl(
             return new ProjectImpl("", allowedBranches, includePaths, excludePaths, tagPrefix, filters, countingSubprojects);
         }
 
-        private static GitVersionConfig.Project parse(String key, TomlTable table, String[] sharedInclude, String[] sharedExclude) {
+        private static GitVersionConfig.Project parse(String key, TomlTable table, String[] sharedInclude, String[] sharedExclude, boolean sharedTag, String rootTagPrefix) {
             var project = Objects.requireNonNullElse(table.getString("path"), key);
             var allowedBranches = getStringArray(table, "branches");
             // A project's own include/exclude are additive on top of the shared lists from [root].
             var includePaths = concat(sharedInclude, getStringArray(table, "include"));
             var excludePaths = concat(sharedExclude, getStringArray(table, "exclude"));
-            var tagPrefix = getString(table, "tag", () -> project.replace("/", "-"));
+            // When shared-tag is enabled, sub-projects without an explicit tag inherit the root's tag prefix
+            // so they share the same base version. A sub-project that declares its own tag is respected.
+            // Each project still counts its own file changes for the 3rd octet.
+            var explicitTag = table.getString("tag");
+            var tagPrefix = explicitTag != null
+                ? explicitTag
+                : sharedTag ? rootTagPrefix : project.replace("/", "-");
             var filters = getStringArray(table, "filters");
             var countingSubprojects = getBoolean(table, "count_subprojects");
             return new ProjectImpl(project, allowedBranches, includePaths, excludePaths, tagPrefix, filters, countingSubprojects);

@@ -24,6 +24,10 @@ java {
     withSourcesJar()
 }
 
+test {
+    useJUnitPlatform()
+}
+
 configurations {
 	register('cli') {
 	    extendsFrom implementation
@@ -34,6 +38,10 @@ dependencies {
     // Static Analysis
     api libs.annotations.jspecify
     compileOnly libs.annotations.jetbrains
+
+    // Testing
+    testImplementation libs.junit
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
     // Git
     implementation libs.jgit
