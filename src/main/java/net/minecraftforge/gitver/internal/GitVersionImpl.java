@@ -123,9 +123,14 @@ public final class GitVersionImpl implements GitVersionInternal {
                 var mergeBase = GitUtils.getMergeBaseCommit(this.git);
                 from = mergeBase != null ? mergeBase : GitUtils.getFirstCommitInRepository(this.git);
             } else {
-                var tags = GitUtils.getTagToCommitMap(this.git);
-                var commitHash = Util.orElse(tags.get(start), () -> start);
-                from = GitUtils.getCommitFromId(this.git, ObjectId.fromString(commitHash));
+                var resolved = resolveChangelogAnchor(start);
+                if (resolved != null) {
+                    from = resolved;
+                } else {
+                    // The anchor tag does not exist. Warn and fall back to the last 150 commits so the
+                    // changelog still builds instead of failing the whole build.
+                    from = lastCommitOfLastN(150);
+                }
             }
 
             if (from == null)
@@ -138,6 +143,40 @@ public final class GitVersionImpl implements GitVersionInternal {
 
             return "";
         }
+    }
+
+    /// Resolves a changelog anchor (a tag name or raw commit hash) to its commit.
+    ///
+    /// @param start the anchor ref.
+    /// @return the resolved commit, or `null` if it could not be resolved (e.g. the tag does not
+    ///     exist), in which case the caller should fall back.
+    private @Nullable RevCommit resolveChangelogAnchor(String start) {
+        try {
+            var tags = GitUtils.getTagToCommitMap(this.git);
+            String commitHash = tags.get(start);
+            if (commitHash == null)
+                commitHash = start; // not a tag; treat it as a raw commit hash
+            return GitUtils.getCommitFromId(this.git, ObjectId.fromString(commitHash));
+        } catch (Exception e) {
+            // A missing tag (e.g. "fmlcore-66.0") makes ObjectId.fromString throw. Log and let the
+            // caller fall back to the last N commits rather than failing the build.
+            System.err.println("[gitversion] WARNING: changelog anchor '" + start
+                + "' could not be resolved (" + e.getMessage()
+                + "); building the changelog from the last 150 commits instead.");
+            return null;
+        }
+    }
+
+    /// Returns the oldest of the last `n` commits (i.e. the commit `n - 1` before HEAD), or
+    /// `null` when the repository has fewer than one commit.
+    ///
+    /// @param n the number of most-recent commits to consider.
+    private @Nullable RevCommit lastCommitOfLastN(int n) throws IOException, GitAPIException {
+        var head = this.git.getRepository().resolve(Constants.HEAD);
+        if (head == null)
+            return null;
+        var log = Util.toList(this.git.log().add(head).setMaxCount(n).call());
+        return log.isEmpty() ? null : log.get(log.size() - 1);
     }
 
 
