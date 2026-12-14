@@ -5,24 +5,35 @@
 package net.minecraftforge.gitversion.gradle;
 
 import org.gradle.api.DefaultTask;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.logging.Logger;
-import org.gradle.api.provider.Provider;
+import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.api.tasks.UntrackedTask;
 
 import javax.inject.Inject;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Prints the git-computed version of the root project and every subproject (at any depth), so a
- * maintainer can see per-project freshness at a glance.
- * <p>
- * The plugin only computes the {@code <tag>.<offset>} part of a version; a consuming build may
- * place a prefix in front of it (for example a platform version).
- */
+/// Prints the git-computed version of the root project and every subproject (at any depth), so a
+/// maintainer can see per-project freshness at a glance.
+///
+/// The plugin only computes the `<tag>.<offset>` part of a version; a consuming build may
+/// place a prefix in front of it (for example a platform version).
+///
+/// Isolated-projects and configuration-cache safe: the version data for each project is exchanged
+/// as a file through the `provideFile`/`consumeFile` outgoing-configuration bridge, so
+/// this task never touches another project's task graph at execution time.
 @UntrackedTask(because = "Prints computed versions to the build log; it produces no outputs to cache.")
 public abstract class PrintProjectVersions extends DefaultTask {
 
@@ -30,102 +41,71 @@ public abstract class PrintProjectVersions extends DefaultTask {
     public PrintProjectVersions() {
     }
 
-    /**
-     * One table row. Everything is resolvable at execution time without touching the {@link org.gradle.api.Project}.
-     */
-    static final class Row {
-        final String name;
-        final boolean root;
-        final Provider<String> version;
-        final GitVersion gitversion;
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract ConfigurableFileCollection getDataFiles();
 
-        Row(String name, boolean root, Provider<String> version, GitVersion gitversion) {
-            this.name = name;
-            this.root = root;
-            this.version = version;
-            this.gitversion = gitversion;
-        }
-    }
-
-    private List<Row> rows = List.of();
-    private boolean help;
-    private Provider<String> rootVersion;
-
-    void configure(List<Row> rows, boolean help, Provider<String> rootVersion) {
-        this.rows = List.copyOf(rows);
-        this.help = help;
-        this.rootVersion = rootVersion;
-    }
+    @Input
+    public abstract Property<Boolean> getHelp();
 
     @TaskAction
-    public void print() {
+    public void print() throws IOException {
         var log = this.getLogger();
 
-        if (this.help) {
+        if (this.getHelp().get()) {
             help(log);
             return;
         }
 
-        String rootVer;
-        try {
-            rootVer = this.rootVersion.get();
-        } catch (Exception e) {
-            rootVer = null;
+        // Read all the data files and build the table rows.
+        var rows = new ArrayList<RowData>();
+        for (var file : this.getDataFiles()) {
+            var row = readRow(file);
+            if (row != null)
+                rows.add(row);
         }
 
-        var data = new ArrayList<Row>(this.rows);
-        data.sort(Comparator.comparing(r -> r.name));
+        if (rows.isEmpty()) {
+            log.lifecycle("printProjectVersions: no project version data found");
+            return;
+        }
 
-        var rows = new ArrayList<String[]>();
-        var unseeded = new ArrayList<String[]>();
-        for (var row : data) {
-            var name = row.name;
-            var prefix = "";
-            try {
-                var tagPrefix = row.gitversion.getTagPrefix().get();
-                if (tagPrefix != null)
-                    prefix = tagPrefix;
+        // Sort by name for stable output.
+        rows.sort(Comparator.comparing(r -> r.name));
 
-                var info = row.gitversion.getInfo().get();
-                // Belt-and-braces: if gitversion still can't resolve it (all-zero EMPTY sentinel
-                // = no commit found), treat it as untagged rather than a misleading 0.0.0.
-                if ("00000000000000000000".equals(info.getCommit())) {
-                    unseeded.add(new String[] { name, prefix });
-                    rows.add(new String[] { name, "(not tagged yet)", "-", "-", "untagged" });
-                    continue;
-                }
-                var versionStr = row.version.get();
-                var published = !row.root && (rootVer != null) && !versionStr.equals(rootVer);
-                rows.add(new String[] { name, versionStr, String.valueOf(info.getTag()), String.valueOf(info.getOffset()), published ? "yes" : "inherit" });
-            } catch (Exception e) {
-                unseeded.add(new String[] { name, prefix });
-                rows.add(new String[] { name, "(not tagged yet)", "-", "-", "untagged" });
+        // Determine the root version for the "published" column.
+        String rootVer = null;
+        for (var row : rows) {
+            if (row.isRoot) {
+                rootVer = row.version;
+                break;
             }
         }
+        final String finalRootVer = rootVer;
 
-        var cols = new ArrayList<String[]>();
-        cols.add(new String[] { "project", "version", "tag", "offset", "published" });
-        cols.addAll(rows);
-        var widths = new int[5];
-        for (var row : cols)
-            for (var c = 0; c < 5; c++)
-                widths[c] = Math.max(widths[c], String.valueOf(row[c]).length());
+        // Build the table.
+        var table = new MarkdownTable("project", "version", "tag", "offset", "published");
+        var unseeded = new ArrayList<String[]>();
+
+        for (var row : rows) {
+            var name = row.isRoot ? "root" : row.name;
+            if (row.unseeded) {
+                unseeded.add(new String[] { name, row.tagPrefix });
+                table.addRow(name, "(not tagged yet)", "-", "-", "untagged");
+                continue;
+            }
+            var published = !row.isRoot && (rootVer != null) && !row.version.equals(rootVer);
+            table.addRow(name, row.version, row.tag, row.offset, published ? "yes" : "inherit");
+        }
 
         log.lifecycle("gitversion = <tag>.<offset>   (offset 0 = the repo sits exactly on that project tag)");
         log.lifecycle("");
-        for (var row : cols) {
-            var sb = new StringBuilder();
-            for (var c = 0; c < 5; c++) {
-                sb.append(padRight(String.valueOf(row[c]), widths[c]));
-                if (c < 4)
-                    sb.append("  ");
-            }
-            log.lifecycle(sb.toString());
-        }
+        log.lifecycle(table.render());
 
-        long pubCount = rows.stream().filter(r -> "yes".equals(r[4])).count();
-        var inheritRows = rows.stream().filter(r -> "inherit".equals(r[4])).collect(Collectors.toList());
-        var inheritNames = inheritRows.stream().map(r -> r[0]).collect(Collectors.joining(", "));
+        // Summary.
+        long pubCount = rows.stream().filter(r -> !r.isRoot && !r.unseeded && finalRootVer != null && !r.version.equals(finalRootVer)).count();
+        var inheritRows = rows.stream().filter(r -> !r.isRoot && !r.unseeded && (finalRootVer == null || r.version.equals(finalRootVer))).collect(Collectors.toList());
+        var inheritNames = inheritRows.stream().map(r -> r.name).collect(Collectors.joining(", "));
 
         log.lifecycle("");
         var summary = pubCount + " published projects are versioned independently";
@@ -141,6 +121,49 @@ public abstract class PrintProjectVersions extends DefaultTask {
                 log.lifecycle("  " + u[0] + "   git tag " + pfx + "<version> <commit>   (e.g.  git tag " + pfx + "1.0 HEAD)");
             }
             log.lifecycle("Anchor each at the commit to start from, then re-run printProjectVersions.");
+        }
+    }
+
+    /// Reads a single project's report-data file and parses its markdown table row.
+    private static RowData readRow(File file) throws IOException {
+        if (!file.exists())
+            return null;
+        var content = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+        var rows = MarkdownTable.parse(content);
+        if (rows.isEmpty())
+            return null;
+        var cells = rows.get(0);
+        if (cells.length < 7)
+            return null;
+        return new RowData(
+            cells[0],
+            "true".equals(cells[1]),
+            cells[2],
+            cells[3],
+            cells[4],
+            cells[5],
+            "true".equals(cells[6])
+        );
+    }
+
+    /// One parsed row from a data file.
+    private static final class RowData {
+        final String name;
+        final boolean isRoot;
+        final String version;
+        final String tag;
+        final String offset;
+        final String tagPrefix;
+        final boolean unseeded;
+
+        RowData(String name, boolean isRoot, String version, String tag, String offset, String tagPrefix, boolean unseeded) {
+            this.name = name;
+            this.isRoot = isRoot;
+            this.version = version;
+            this.tag = tag;
+            this.offset = offset;
+            this.tagPrefix = tagPrefix;
+            this.unseeded = unseeded;
         }
     }
 
@@ -171,14 +194,5 @@ public abstract class PrintProjectVersions extends DefaultTask {
         log.lifecycle("To move a project forward, tag it at the commit you want to anchor on, then re-run:");
         log.lifecycle("    git tag <prefix><version> <commit>     e.g.  git tag core-1.1 HEAD");
         log.lifecycle("The offset for that project resets to 0, and the root version bumps.");
-    }
-
-    private static String padRight(String s, int width) {
-        if (s.length() >= width)
-            return s;
-        var sb = new StringBuilder(s);
-        while (sb.length() < width)
-            sb.append(' ');
-        return sb.toString();
     }
 }
