@@ -494,7 +494,9 @@ public final class GitVersionImpl implements GitVersionInternal {
         if (this.closed) throw new GitVersionExceptionInternal("GitVersion is closed!");
 
         try {
-            this.git = Git.open(this.gitDir);
+            // In a git worktree, .git is a file (gitdir: <mainrepo>/.git/worktrees/<name>),
+            // and JGit's Git.open does not accept the gitfile itself — open the working-tree root instead.
+            this.git = Git.open(this.gitDir.isFile() ? this.gitDir.getParentFile() : this.gitDir);
         } catch (IOException e) {
             this.close();
             throw new GitVersionExceptionInternal("Failed to open Git repository", e);
