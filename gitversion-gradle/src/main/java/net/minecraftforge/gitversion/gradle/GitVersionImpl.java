@@ -59,6 +59,14 @@ abstract class GitVersionImpl implements GitVersionInternal {
         return this.gitversion.map(Output::url);
     }
 
+    @Override
+    public Provider<Long> getTimestamp() {
+        return this.gitversion.map(it -> {
+            long t = it.info().getTimestamp();
+            return t == 0L ? null : t;
+        });
+    }
+
 
     /* FILTERING */
 

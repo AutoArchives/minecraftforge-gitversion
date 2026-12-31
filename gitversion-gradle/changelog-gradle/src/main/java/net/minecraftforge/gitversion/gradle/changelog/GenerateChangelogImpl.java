@@ -6,6 +6,7 @@ package net.minecraftforge.gitversion.gradle.changelog;
 
 import net.minecraftforge.gitversion.gradle.common.GitVersionTools;
 import net.minecraftforge.gradleutils.shared.ToolExecBase;
+import org.gradle.api.GradleException;
 import org.gradle.api.file.ProjectLayout;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.logging.LogLevel;
@@ -14,8 +15,10 @@ import org.gradle.api.provider.ProviderFactory;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputFile;
+import org.gradle.process.ExecResult;
 
 import javax.inject.Inject;
+import java.io.IOException;
 import java.util.Map;
 
 abstract class GenerateChangelogImpl extends ToolExecBase<ChangelogProblems> implements GenerateChangelogInternal {
@@ -41,6 +44,20 @@ abstract class GenerateChangelogImpl extends ToolExecBase<ChangelogProblems> imp
         // Internal inputs
         this.getInputs().property("projectVersion", this.getProviders().provider(this.getProject()::getVersion));
         this.getInputs().property("projectPath", this.getProjectLayout().getProjectDirectory().getAsFile().getAbsoluteFile());
+    }
+
+    /// Fails the build when the gitversion tool exits non-zero, instead of silently reporting
+    /// success (the base [ToolExecBase#exec] ignores the tool's exit value).
+    @Override
+    protected ExecResult exec() throws IOException {
+        var result = super.exec();
+        if (result.getExitValue() != 0) {
+            throw new GradleException(
+                "Changelog generation failed with exit code %d. See the tool log: %s"
+                    .formatted(result.getExitValue(), this.getLogFile().getAsFile().get().getAbsolutePath())
+            );
+        }
+        return result;
     }
 
     @Override

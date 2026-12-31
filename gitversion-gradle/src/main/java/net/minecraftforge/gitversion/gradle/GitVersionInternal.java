@@ -28,9 +28,10 @@ non-sealed interface GitVersionInternal extends GitVersion, HasPublicType {
         String getHash,
         String getBranch,
         String getCommit,
-        String getAbbreviatedId
+        String getAbbreviatedId,
+        long getTimestamp
     ) implements GitVersion.Info {
-        static final Info EMPTY = new Info("0.0.0","0.0", "0", "00000000", "master", "0000000000000000000000", "00000000");
+        static final Info EMPTY = new Info("0.0.0","0.0", "0", "00000000", "master", "0000000000000000000000", "00000000", 0L);
 
         @Override
         public String getBranch(boolean versionFriendly) {

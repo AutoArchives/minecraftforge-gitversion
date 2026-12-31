@@ -48,6 +48,11 @@ non-sealed interface GitVersionExtensionInternal extends GitVersionExtension, Gi
     }
 
     @Override
+    default Provider<Long> getTimestamp() {
+        return this.getInstance().getTimestamp();
+    }
+
+    @Override
     default Provider<String> getTagPrefix() {
         return this.getInstance().getTagPrefix();
     }

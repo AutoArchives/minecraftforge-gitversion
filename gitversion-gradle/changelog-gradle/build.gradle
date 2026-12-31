@@ -27,7 +27,20 @@ java {
     withJavadocJar()
 }
 
+sourceSets {
+    functionalTest {
+        java {
+            srcDir 'src/functionalTest/java'
+        }
+    }
+}
+
 configurations {
+    // Let the functional test drivers use the same main classpath (common module, etc.)
+    named('functionalTestImplementation') { c ->
+        c.extendsFrom(named('implementation').get())
+    }
+
     // Applies the "Gradle Plugin API Version" attribute to configuration
     // This was added in Gradle 7, gives consumers useful errors if they are on an old version
     def applyGradleVersionAttribute = { Configuration configuration ->
@@ -52,6 +65,9 @@ dependencies {
 
     // GradleUtils
     implementation libs.gradleutils.shared
+
+    // Functional testing (plain TestKit drivers, no JUnit)
+    functionalTestImplementation gradleTestKit()
 }
 
 // Removes local Gradle API from compileOnly. This is a workaround for bugged plugins.
@@ -67,6 +83,39 @@ license {
     header = rootProject.file('../LICENSE-header.txt')
     newLine = false
     exclude '**/*.properties'
+}
+
+// Functional tests: plain Java main() drivers under src/functionalTest/java,
+// exercised in a real Gradle build via TestKit (see ChangelogHardeningTest / ChangelogGenerationTest).
+// When a locally built gitversion fatjar is available in the sibling gitversion build, it is
+// exposed to the drivers so the test project can resolve the pinned tool from a file maven
+// repository without a network download (see ChangelogTestSupport).
+def gitversionToolDir = rootProject.projectDir.toPath().resolve('..').resolve('build/libs').toAbsolutePath().normalize()
+if (gitversionToolDir.toFile().exists())
+    project.logger.lifecycle("changelog-gradle: exposing local gitversion fatjar directory to functional tests: ${gitversionToolDir}")
+
+def functionalTestWiring = {
+    group = 'verification'
+    dependsOn tasks.named('pluginUnderTestMetadata')
+    classpath = sourceSets.functionalTest.runtimeClasspath + files(tasks.named('pluginUnderTestMetadata'))
+    if (gitversionToolDir.toFile().exists())
+        systemProperty 'changelog.test.toolDir', gitversionToolDir.toString()
+}
+
+tasks.register('functionalTest', JavaExec) {
+    description = 'Runs the changelog hardening TestKit driver.'
+    with(functionalTestWiring)
+    mainClass = 'net.minecraftforge.gitversion.gradle.changelog.ChangelogHardeningTest'
+}
+
+tasks.register('functionalTestChangelogGeneration', JavaExec) {
+    description = 'Runs the changelog generation TestKit drivers (normal repo, worktree, sub-project).'
+    with(functionalTestWiring)
+    mainClass = 'net.minecraftforge.gitversion.gradle.changelog.ChangelogGenerationTest'
+}
+
+tasks.named('check') {
+    dependsOn('functionalTest', 'functionalTestChangelogGeneration')
 }
 
 tasks.named('jar', Jar) {

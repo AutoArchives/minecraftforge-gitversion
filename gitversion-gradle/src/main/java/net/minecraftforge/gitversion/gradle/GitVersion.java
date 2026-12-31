@@ -29,6 +29,20 @@ public sealed interface GitVersion extends Supplier<String> permits GitVersionEx
 
     Provider<String> getUrl();
 
+    /**
+     * The committer time, in epoch milliseconds, of the last commit that affects this project's version:
+     * the newest commit between the current tag and HEAD that matches the applied path filters, or the
+     * tag's own commit when there are none (the tag defines the version then). Intended as a stable,
+     * reproducible "build time" anchor (e.g. for timestamps embedded in jars).
+     *
+     * The provider is empty (not {@code 0}) when unknown, so assigning it to
+     * {@code reproducibleFileTimestamp} falls back to the build time instead of stamping 1970.
+     *
+     * @return The version commit time in epoch milliseconds
+     * @see Info#getTimestamp()
+     */
+    Provider<Long> getTimestamp();
+
     sealed interface Info extends Serializable permits GitVersionInternal.Info {
         String getVersion();
 
@@ -45,6 +59,13 @@ public sealed interface GitVersion extends Supplier<String> permits GitVersionEx
         String getCommit();
 
         String getAbbreviatedId();
+
+        /**
+         * @return The committer time, in epoch milliseconds, of the last commit that affects
+         * {@linkplain #getVersion() the version} — see {@code GitVersion.Info} in the core library.
+         * {@code 0} when unknown (e.g. the tool output predates this field).
+         */
+        long getTimestamp();
     }
 
 
