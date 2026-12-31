@@ -71,16 +71,16 @@ final class GitUtils {
      * @param tag          The tag name to start counting from
      * @param includePaths The paths to include in the count
      * @param excludePaths The paths to exclude from the count
-     * @return The commit count
+     * @return The commit count and the version-defining commit
      * @throws GitAPIException If an error occurs when running the log command (see
      *                         {@link org.eclipse.jgit.api.LogCommand#call() LogCommand.call()}
      * @throws IOException     If an I/O error occurs when reading the Git repository
      * @see #countCommits(Git, Map, ObjectId, String, Iterable, Iterable)
      */
-    static int countCommits(Git git, String tag, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
+    static CommitInfo countCommits(Git git, String tag, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
         var tags = GitUtils.getTagToCommitMap(git);
         var commitHash = tags.get(tag);
-        if (commitHash == null) return -1;
+        if (commitHash == null) return CommitInfo.NONE;
         var from = ObjectId.fromString(commitHash);
 
         return countCommits(git, tags, from, tagPrefix, includePaths, excludePaths);
@@ -97,16 +97,16 @@ final class GitUtils {
      * @param to           The object ID (typically a commit or tag reference) to stop counting at, typically HEAD
      * @param includePaths The paths to include in the count
      * @param excludePaths The paths to exclude from the count
-     * @return The commit count
+     * @return The commit count and the version-defining commit
      * @throws GitAPIException If an error occurs when running the log command (see
      *                         {@link org.eclipse.jgit.api.LogCommand#call() LogCommand.call()}
      * @throws IOException     If an I/O error occurs when reading the Git repository
      * @see #countCommits(Git, Map, ObjectId, String, Iterable, Iterable)
      */
-    static int countCommits(Git git, String tag, ObjectId to, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
+    static CommitInfo countCommits(Git git, String tag, ObjectId to, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
         var tags = GitUtils.getTagToCommitMap(git);
         var commitHash = tags.get(tag);
-        if (commitHash == null) return -1;
+        if (commitHash == null) return CommitInfo.NONE;
         var from = ObjectId.fromString(commitHash);
 
         return countCommits(git, tags, from, to, tagPrefix, includePaths, excludePaths);
@@ -125,15 +125,15 @@ final class GitUtils {
      * @param from         The object ID (typically a commit or tag reference) to start counting from
      * @param includePaths The paths to include in the count
      * @param excludePaths The paths to exclude from the count
-     * @return The commit count
+     * @return The commit count and the version-defining commit
      * @throws GitAPIException If an error occurs when running the log command (see
      *                         {@link org.eclipse.jgit.api.LogCommand#call() LogCommand.call()}
      * @throws IOException     If an I/O error occurs when reading the Git repository
      * @see org.eclipse.jgit.api.LogCommand LogCommand
      * @see <a href="https://git-scm.com/docs/git-log"><code>git-log</code></a>
      */
-    static int countCommits(Git git, Map<String, String> commitsToTags, ObjectId from, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
-        return Util.count(getCommitLogFromTo(git, commitsToTags, from, getHead(git), tagPrefix, includePaths, excludePaths));
+    static CommitInfo countCommits(Git git, Map<String, String> commitsToTags, ObjectId from, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
+        return CommitInfo.of(getCommitLogFromTo(git, commitsToTags, from, getHead(git), tagPrefix, includePaths, excludePaths), getCommitFromId(git, from));
     }
 
     /**
@@ -150,16 +150,15 @@ final class GitUtils {
      * @param to           The object ID (typically a commit or tag reference) to stop counting at, typically HEAD
      * @param includePaths The paths to include in the count
      * @param excludePaths The paths to exclude from the count
-     * @return The commit count
+     * @return The commit count and the version-defining commit
      * @throws GitAPIException If an error occurs when running the log command (see
      *                         {@link org.eclipse.jgit.api.LogCommand#call() LogCommand.call()}
      * @throws IOException     If an I/O error occurs when reading the Git repository
      * @see org.eclipse.jgit.api.LogCommand LogCommand
      * @see <a href="https://git-scm.com/docs/git-log"><code>git-log</code></a>
      */
-    static int countCommits(Git git, Map<String, String> commitsToTags, ObjectId from, ObjectId to, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
-        var commits = getCommitLogFromTo(git, commitsToTags, from, to, tagPrefix, includePaths, excludePaths);
-        return Util.count(commits);
+    static CommitInfo countCommits(Git git, Map<String, String> commitsToTags, ObjectId from, ObjectId to, String tagPrefix, Iterable<String> includePaths, Iterable<String> excludePaths) throws GitAPIException, IOException {
+        return CommitInfo.of(getCommitLogFromTo(git, commitsToTags, from, to, tagPrefix, includePaths, excludePaths), getCommitFromId(git, from));
     }
 
     /**

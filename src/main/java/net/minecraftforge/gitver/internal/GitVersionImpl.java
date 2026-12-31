@@ -205,7 +205,7 @@ public final class GitVersionImpl implements GitVersionInternal {
     }
 
     /** @see #info */
-    private Info calculateInfo(CommitCountProvider commitCountProvider) {
+    private Info calculateInfo(CommitInfo.Provider commitCountProvider) {
         try {
             this.open();
 
@@ -249,18 +249,49 @@ public final class GitVersionImpl implements GitVersionInternal {
 
             var tag = desc[0].substring(Util.indexOf(desc[0], Character::isDigit, 0));
 
-            var offset = commitCountProvider.getAsString(this.git, desc[0], desc[1], this.strict);
+            CommitInfo commitInfo;
+            try {
+                commitInfo = commitCountProvider.get(this.git, desc[0]);
+            } catch (GitVersionException e) {
+                if (this.strict) throw e;
+
+                commitInfo = CommitInfo.NONE;
+            }
+
+            var offset = commitInfo.getAsString(desc[1]);
             var hash = desc[2]; // Technically this has a 'g' prefix but its been around for so long I don't really care
             var branch = longBranch != null ? Repository.shortenRefName(longBranch) : "HEAD";
             var commit = ObjectId.toString(commitId);
             var abbreviatedId = commitId.abbreviate(8).name();
+            var commitTime = this.versionCommitTime(commitInfo, desc[0]);
 
-            return Info.of(tag, offset, hash, branch, commit, abbreviatedId, this.branches);
+            return Info.of(tag, offset, hash, branch, commit, abbreviatedId, commitTime, this.branches);
         } catch (Exception e) {
             if (this.strict) throw new GitVersionExceptionInternal("Failed to calculate version info", e);
 
             return Info.EMPTY;
         }
+    }
+
+    /// The committer time (epoch milliseconds) of the commit that defines the calculated version, from the
+    /// tag's {@link CommitInfo}: the newest version-affecting commit, or the tag's own commit when the offset
+    /// is zero (the tag defines the version then). Best-effort: `0` when it cannot be determined in non-strict
+    /// mode, thrown in strict mode.
+    private long versionCommitTime(CommitInfo commitInfo, String tag) {
+        @Nullable RevCommit commit = commitInfo.lastCommit();
+
+        if (commit == null) {
+            try {
+                var hash = GitUtils.getTagToCommitMap(this.git).get(tag);
+                if (hash != null)
+                    commit = GitUtils.getCommitFromId(this.git, ObjectId.fromString(hash));
+            } catch (Exception e) {
+                if (this.strict)
+                    throw new GitVersionExceptionInternal("Failed to calculate the version commit time", e);
+            }
+        }
+
+        return commit == null ? 0L : commit.getCommitTime() * 1000L;
     }
 
     /** @see #url */
@@ -283,9 +314,10 @@ public final class GitVersionImpl implements GitVersionInternal {
         String getHash,
         String getBranch,
         String getCommit,
-        String getAbbreviatedId
+        String getAbbreviatedId,
+        long getTimestamp
     ) implements GitVersionInternal.Info {
-        private static final Info EMPTY = new Info("0.0.0", "0.0", "0", "00000000", "master", "0000000000000000000000", "00000000");
+        private static final Info EMPTY = new Info("0.0.0", "0.0", "0", "00000000", "master", "0000000000000000000000", "00000000", 0L);
 
         private static Info of(
             String tag,
@@ -294,6 +326,7 @@ public final class GitVersionImpl implements GitVersionInternal {
             String branch,
             String commit,
             String abbreviatedId,
+            long versionCommitTime,
             List<String> allowedBranches
         ) {
             var version = new StringBuilder().append(tag).append('.').append(offset);
@@ -304,7 +337,7 @@ public final class GitVersionImpl implements GitVersionInternal {
                     version.append('-').append(GitVersionInternal.Info.getBranch(branch, true));
             }
 
-            return new Info(version.toString(), tag, offset, hash, branch, commit, abbreviatedId);
+            return new Info(version.toString(), tag, offset, hash, branch, commit, abbreviatedId, versionCommitTime);
         }
     }
 
@@ -429,14 +462,11 @@ public final class GitVersionImpl implements GitVersionInternal {
         return this.subprojects;
     }
 
-    /** The default implementation of {@link CommitCountProvider}, ignoring subprojects */
-    private int getSubprojectCommitCount(Git git, String tag) {
-        if (this.localPath.isEmpty() && this.allExcludingPaths.isEmpty()) return -1;
-
+    /** The default implementation of {@link CommitInfo.Provider}: a single filtered walk that yields both the commit count and the version-defining commit */
+    private CommitInfo getSubprojectCommitCount(Git git, String tag) {
         try {
         	var end = resolve(this.commit == null ? Constants.HEAD : this.commit);
-            int count = GitUtils.countCommits(git, tag, end, this.tagPrefix, this.allIncludingPaths, this.allExcludingPaths);
-            return Math.max(count, 0);
+            return GitUtils.countCommits(git, tag, end, this.tagPrefix, this.allIncludingPaths, this.allExcludingPaths);
         } catch (GitAPIException | IOException e) {
             throw new GitVersionExceptionInternal("Failed to count commits with the following parameters: Tag %s, Include Paths [%s], Exclude Paths [%s]".formatted(tag, String.join(", ", this.allIncludingPaths), String.join(", ", this.allExcludingPaths)));
         }

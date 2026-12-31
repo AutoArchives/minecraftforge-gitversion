@@ -230,6 +230,15 @@ public sealed interface GitVersion extends Supplier<String>, AutoCloseable permi
          * @see #getCommit()
          */
         String getAbbreviatedId();
+
+        /**
+         * @return The committer time, in epoch milliseconds, of the last commit that affects
+         * {@linkplain #getVersion() the version} — the newest commit between the {@linkplain #getTag() current tag}
+         * and the end commit that matches the applied path filters, or the tag's own commit when there are none
+         * (the tag defines the version then). {@code 0} when it cannot be determined. Useful as a stable,
+         * reproducible "build time" anchor for derived artifacts (e.g. timestamps embedded in jars).
+         */
+        long getTimestamp();
     }
 
 
